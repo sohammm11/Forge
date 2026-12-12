@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: forge_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-forge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-forge_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-forge}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - forge_pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-forge} -d ${POSTGRES_DB:-forge}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  simulator:
+    build:
+      context: ./simulator
+    container_name: forge_simulator
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SIMULATOR_APP_NAME: ${SIMULATOR_APP_NAME:-FORGE-Simulator}
+      SIMULATOR_APP_ENV: ${SIMULATOR_APP_ENV:-development}
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-forge}:${POSTGRES_PASSWORD:-forge_dev_password}@postgres:5432/${SIMULATOR_DB:-forge_simulator}
+    ports:
+      - "${SIMULATOR_PORT:-8001}:8001"
+
+volumes:
+  forge_pgdata:
