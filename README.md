@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # FORGE — Agent Side-Effect Reliability & Correctness Harness
 
 **FORGE** is a harness engineering platform for testing, observing, and verifying the correctness of AI agents and scripted workloads when they interact with external systems under uncertain outcomes (such as post-commit response loss).
@@ -134,3 +135,6 @@ cd frontend && npm run build
 - **No automatic reconciliation:** Reconciliation is operator/API-triggered via `POST /runs/{id}/reconcile`.
 - **Single-operator auth:** `FORGE_OPERATOR_TOKEN` is a local single-operator Bearer token (stored in browser `sessionStorage` at runtime), not multi-user JWT/RBAC.
 - **Not exactly-once:** FORGE provides observability, idempotency-key reuse, and fencing where supported—not exactly-once execution against arbitrary external APIs.
+=======
+"# Forge" 
+>>>>>>> 82594cfcfb972af9ce34adccd3a80a787b54c09d
