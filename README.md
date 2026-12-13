@@ -1,16 +1,16 @@
-<<<<<<< HEAD
-# FORGE — Agent Side-Effect Reliability & Correctness Harness
+# FORGE: Agent Side-Effect Reliability & Correctness Harness
 
-**FORGE** is a harness engineering platform for testing, observing, and verifying the correctness of AI agents and scripted workloads when they interact with external systems under uncertain outcomes (such as post-commit response loss).
+**FORGE** is a harness engineering platform for testing, observing, and verifying the correctness of AI agents and scripted workloads when they interact with external systems under uncertain outcomes, such as post-commit response loss.
 
 ---
 
 ## 1. Problem Statement: Why External Side Effects Break Agent Reliability
 
 When an LLM agent or workflow calls an external API to create a resource:
-1. The external service may **commit** the resource,
-2. The network or proxy may **drop the response** before the agent receives it,
-3. The agent observes a timeout or error (`UNKNOWN` outcome) and may **retry**,
+
+1. The external service may **commit** the resource.
+2. The network or proxy may **drop the response** before the agent receives it.
+3. The agent observes a timeout or error (`UNKNOWN` outcome) and may **retry**.
 4. Without idempotency keys, logical operation tracking, and external state verification, retries can silently create **duplicate side effects** while the agent believes it is recovering from a failure.
 
 FORGE separates **what the workload observed** (`UNKNOWN`, `FAILED`, `CONFIRMED`) from **what actually happened in the external system**, persists append-only execution and reconciliation evidence, and evaluates correctness assertions independently.
@@ -28,113 +28,155 @@ flowchart LR
 ```
 
 ### Component Responsibilities
-- **FORGE Backend (`backend/`):** FastAPI service owning experiment/run lifecycle, `ExecutionRunner`, `LogicalOperationTracker`, append-only `EventJournal` and `EffectJournal`, `LeaseHeartbeat` & ownership fencing, `ReconciliationService`, `OperatorApprovalService`, and `CorrectnessEngine`.
+
+- **FORGE Backend (`backend/`):** FastAPI service owning experiment/run lifecycle, `ExecutionRunner`, `LogicalOperationTracker`, append-only `EventJournal` and `EffectJournal`, `LeaseHeartbeat` and ownership fencing, `ReconciliationService`, `OperatorApprovalService`, and `CorrectnessEngine`.
 - **External Simulator (`simulator/`):** Independent FastAPI service simulating an external resource API with run-scoped isolation (`X-Forge-Run-Id`), idempotency keys, and lease-generation fencing (`sim_run_fences`).
 - **PostgreSQL (`forge`, `forge_test`, `forge_simulator`):** Durable storage with PostgreSQL-enforced `CHECK`, `UNIQUE`, composite `FOREIGN KEY`, and `BEFORE UPDATE OR DELETE` append-only triggers.
-- **Frontend (`frontend/`):** Dark, developer-focused React + TypeScript + Vite inspection UI (`Overview`, `Experiments`, `Runs`, `Run Inspector`, `Reconciliation`, `Simulator`).
+- **Frontend (`frontend/`):** Dark, developer-focused React + TypeScript + Vite inspection UI with Overview, Experiments, Runs, Run Inspector, Reconciliation, and Simulator workspaces.
 
 ---
 
 ## 3. Technology Stack
-- **Backend & Simulator:** Python 3.14 (WSL), FastAPI, SQLAlchemy 2.x, Alembic, Pydantic v2, `psycopg` v3, `httpx`, `google-genai`
+
+- **Backend and Simulator:** Python, FastAPI, SQLAlchemy 2.x, Alembic, Pydantic v2, `psycopg` v3, `httpx`, `google-genai`
 - **Database:** PostgreSQL 16 (Docker Compose)
 - **Frontend:** React, TypeScript, Vite, TanStack React Query, Tailwind CSS, Lucide Icons
 
 ---
 
-## 4. Prerequisites & Local Setup (Windows + WSL)
+## 4. Prerequisites and Local Setup
 
-- **Docker Desktop** (for PostgreSQL)
-- **WSL2 (Ubuntu)** with Python 3.12+ virtual environments (`.venv-wsl` in `backend/` and `simulator/`)
-- **Node.js 20+** and `npm` (for `frontend/`)
+- Docker Desktop
+- WSL2 (Ubuntu)
+- Python 3.12+
+- Node.js 20+ and npm
 
 ### Environment Configuration
-Copy `.env.example` to `.env` at the repository root and set values as needed:
+
+Copy `.env.example` to `.env` at the repository root and configure the required values:
+
 ```bash
 cp .env.example .env
 ```
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | Backend PostgreSQL URL (`postgresql+psycopg://...`) |
+| `DATABASE_URL` | Backend PostgreSQL URL |
 | `SIMULATOR_DATABASE_URL` | Simulator PostgreSQL URL |
-| `SIMULATOR_BASE_URL` | Simulator HTTP URL (`http://localhost:8001`) |
+| `SIMULATOR_BASE_URL` | Simulator HTTP URL, typically `http://localhost:8001` |
 | `GEMINI_API_KEY` | Optional Google Gemini API key for live LLM runs |
-| `LLM_DEFAULT_PROVIDER` / `LLM_DEFAULT_MODEL` | Default LLM provider (`gemini`) and model (`gemini-3.8-flash`) |
+| `LLM_DEFAULT_PROVIDER` / `LLM_DEFAULT_MODEL` | Default LLM provider and model |
 | `FORGE_OPERATOR_TOKEN` | Bearer token required for Alpha 2.4 operator approval endpoints |
-| `CORS_ALLOWED_ORIGINS` | Allowed frontend origins (default `http://localhost:5173`) |
+| `CORS_ALLOWED_ORIGINS` | Allowed frontend origins |
+
+Never commit `.env` or real API keys and operator tokens.
 
 ---
 
-## 5. Database, Migrations & Running Services
+## 5. Database, Migrations and Running Services
+
+The Docker Compose database credentials are for local development only. Do not reuse them in a production deployment.
 
 1. **Start PostgreSQL:**
+
    ```bash
    docker compose up -d
    ```
-2. **Run Alembic migrations (Backend & Simulator):**
+
+2. **Run Alembic migrations for the backend and simulator:**
+
    ```bash
    cd backend && .venv-wsl/bin/alembic upgrade head
    cd ../simulator && .venv-wsl/bin/alembic upgrade head
    ```
-3. **Start Simulator (port 8001), Backend (port 8000), and Frontend (port 5173):**
+
+3. **Start the simulator, backend, and frontend in separate terminals:**
+
+   Simulator:
+
    ```bash
-   # Terminal 1 (WSL - Simulator)
-   cd simulator && .venv-wsl/bin/uvicorn app.main:app --host 0.0.0.0 --port 8001
+   cd simulator
+   .venv-wsl/bin/uvicorn app.main:app --host 0.0.0.0 --port 8001
+   ```
 
-   # Terminal 2 (WSL - Backend)
-   cd backend && .venv-wsl/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
+   Backend:
 
-   # Terminal 3 (Windows/WSL - Frontend)
-   cd frontend && npm run dev -- --port 5173
+   ```bash
+   cd backend
+   .venv-wsl/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
+   ```
+
+   Frontend:
+
+   ```bash
+   cd frontend
+   npm run dev -- --port 5173
    ```
 
 ---
 
 ## 6. Test Commands
 
+Backend non-live test suite:
+
 ```bash
-# Backend non-live suite (WSL)
 cd backend && .venv-wsl/bin/python -m pytest -m 'not live_llm' -v
+```
 
-# Simulator suite (WSL)
+Simulator test suite:
+
+```bash
 cd simulator && .venv-wsl/bin/python -m pytest -v
+```
 
-# Frontend TypeScript check & production build
+Frontend TypeScript check and production build:
+
+```bash
 cd frontend && npm run build
 ```
 
 ---
 
 ## 7. API Overview
-- **Experiments & Runs:** `GET/POST /experiments`, `GET /experiments/{id}`, `POST /experiments/{id}/runs`, `GET /runs`, `GET /runs/{id}`
-- **Journals & Assertions:** `GET /runs/{id}/events`, `GET /runs/{id}/effects`, `GET /runs/{id}/assertions`
+
+- **Experiments and Runs:** `GET/POST /experiments`, `GET /experiments/{id}`, `POST /experiments/{id}/runs`, `GET /runs`, `GET /runs/{id}`
+- **Journals and Assertions:** `GET /runs/{id}/events`, `GET /runs/{id}/effects`, `GET /runs/{id}/assertions`
 - **Reconciliation (Alpha 2.3):** `POST /runs/{id}/reconcile`, `GET /runs/{id}/reconciliations`, `GET /reconciliations`
 - **Simulator Proxy (Read-Only):** `GET /runs/{id}/simulator-state`
-- **Operator Decisions (Alpha 2.4, Bearer Auth):** `POST /runs/{id}/effects/{effect_id}/approvals`, `POST .../revoke`, `GET .../approvals`, `GET .../authoritative`
+- **Operator Decisions (Alpha 2.4, Bearer Authentication):** Approval creation, revocation, listing, and authoritative approval retrieval under `/runs/{id}/effects/{effect_id}/approvals`
 
 ---
 
-## 8. Demonstration Walkthrough (Observed Results)
+## 8. Demonstration Walkthrough
 
-1. **Create Experiment (`POST /experiments`):** Created `"Portfolio Demo - Lost Response Fault"` with `scripted_create_resource`, `retry_limit: 1`, `use_idempotency_key: true`, and `drop_response_after_success` on attempt 1 -> `201 Created`.
-2. **Start Run (`POST /experiments/{id}/runs`):** -> `201 Created`, `status: COMPLETED`, `passed: True`.
-3. **Inspect Journals:** `GET /runs/{id}/events` returned `10` chronological events; `GET /runs/{id}/effects` returned attempt 1 (`UNKNOWN`) and attempt 2 (`CONFIRMED`).
-4. **Verify Simulator State (`GET /runs/{id}/simulator-state`):** -> `200 OK`, `1` resource and `1` idempotency record (confirming idempotency prevented duplicate creation).
-5. **Run Reconciliation (`POST /runs/{id}/reconcile`):** -> `200 OK`, `reconciled_count: 2`, both classified as `confirmed_applied`.
-6. **Operator Decision (`POST /runs/{id}/effects/{id}/approvals`):**
-   - Unauthenticated requests fail closed with `401 Unauthorized` (or `503 Service Unavailable` when `FORGE_OPERATOR_TOKEN` is unset).
-   - On an `UNKNOWN` effect (`ab011fbc-1f2c-4749-92f8-726e527bc94c`, run `5212416e-aed8-4652-960f-f0fca1e1d820`) classified `confirmed_applied`, an authenticated `Bearer` request recorded `approve_skip` (`201 Created`, `actor_id: local-operator`) and was retrieved via `GET .../approvals/authoritative` (`200 OK`). Recording the decision does not execute retries or resume the run.
-7. **Correctness Assertions (`GET /runs/{id}/assertions`):** -> `200 OK`, `exact_resource_count: True`.
+The following results were observed during the portfolio demonstration:
+
+1. **Create Experiment:** Created `Portfolio Demo - Lost Response Fault` using `scripted_create_resource`, with `retry_limit: 1`, idempotency enabled, and `drop_response_after_success` on attempt 1. The API returned `201 Created`.
+2. **Start Run:** The run returned `201 Created`, with `status: COMPLETED` and `passed: true`.
+3. **Inspect Journals:** The event endpoint returned 10 chronological events. The effect journal showed attempt 1 as `UNKNOWN` and attempt 2 as `CONFIRMED`.
+4. **Verify Simulator State:** The simulator-state endpoint returned `200 OK`, with one resource and one idempotency record. This demonstrated that idempotency-key reuse prevented duplicate resource creation in this scenario.
+5. **Run Reconciliation:** The reconciliation endpoint returned `200 OK`, with two effects classified as `confirmed_applied`.
+6. **Record an Operator Decision:**
+   - Unauthenticated requests were rejected with `401 Unauthorized` when the operator token was configured.
+   - An authenticated Bearer request recorded an `approve_skip` decision and returned `201 Created`.
+   - The authoritative approval endpoint returned the recorded decision.
+   - Recording an operator decision does not execute a retry or resume a run.
+7. **Correctness Assertions:** The assertions endpoint returned `200 OK`, with `exact_resource_count: true`.
 
 ---
 
-## 9. Known Limitations & Non-Goals
-- **Single-process execution lock:** `_ACTIVE_RUN_LOCK` is process-local (`--workers 1`).
-- **No automated workload resumption:** `resume_interrupted_run()` intentionally raises `ResumptionNotSupportedError`; Alpha 2.4 records durable operator decisions only and does not execute retries or resume runs.
-- **No automatic reconciliation:** Reconciliation is operator/API-triggered via `POST /runs/{id}/reconcile`.
-- **Single-operator auth:** `FORGE_OPERATOR_TOKEN` is a local single-operator Bearer token (stored in browser `sessionStorage` at runtime), not multi-user JWT/RBAC.
-- **Not exactly-once:** FORGE provides observability, idempotency-key reuse, and fencing where supported—not exactly-once execution against arbitrary external APIs.
-=======
-"# Forge" 
->>>>>>> 82594cfcfb972af9ce34adccd3a80a787b54c09d
+## 9. Known Limitations and Non-Goals
+
+- **Single-process execution lock:** `_ACTIVE_RUN_LOCK` is process-local. The backend must run with one worker (`--workers 1`) for this Alpha implementation.
+- **No automated workload resumption:** `resume_interrupted_run()` intentionally raises `ResumptionNotSupportedError`. Alpha 2.4 records durable operator decisions only. It does not execute retries or resume runs.
+- **No automatic reconciliation:** Reconciliation is triggered explicitly through `POST /runs/{id}/reconcile`.
+- **Single-operator authentication:** `FORGE_OPERATOR_TOKEN` is a local single-operator Bearer token, not a multi-user JWT/RBAC authentication system. The frontend stores the token in browser `sessionStorage` at runtime.
+- **Not exactly-once execution:** FORGE provides observability, idempotency-key reuse, and fencing where supported. It does not guarantee exactly-once execution against arbitrary external APIs.
+
+---
+
+## 10. Project Status
+
+FORGE Alpha demonstrates a full-stack approach to agent side-effect reliability through fault injection, durable execution evidence, reconciliation, correctness evaluation, and authenticated operator decisions.
+
+It is an experimental reliability harness, not a production-ready distributed execution platform.
